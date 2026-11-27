@@ -5,13 +5,6 @@ const STAGE1 = [
       { label:'Three to five — no third row needed', tags:{ rvr:2, 'eclipse-cross':2, outlander:2, 'outlander-phev':2, 'eclipse-sportback':2 }, needThird:false },
       { label:'We need a third row (six or seven seats)', tags:{ outlander:6, 'outlander-phev':6, rvr:-8, 'eclipse-cross':-8, 'eclipse-sportback':-8 }, needThird:true }
     ]},
-  { id:'budget', text:'What weekly payment range feels comfortable? (estimates, before taxes and fees)',
-    answers:[
-      { label:'Under $100 / week', weeklyMax:100, tags:{ rvr:5, 'eclipse-cross':3, outlander:1, 'outlander-phev':-2, 'eclipse-sportback':-3 } },
-      { label:'About $100–$150 / week', weeklyMax:150, tags:{ rvr:2, 'eclipse-cross':3, outlander:3, 'outlander-phev':1, 'eclipse-sportback':1 } },
-      { label:'About $150–$200 / week', weeklyMax:200, tags:{ outlander:3, 'outlander-phev':3, 'eclipse-sportback':3, 'eclipse-cross':2, rvr:1 } },
-      { label:'$200 / week or more is fine', weeklyMax:999, tags:{ 'outlander-phev':2, 'eclipse-sportback':2, outlander:2, 'eclipse-cross':1, rvr:0 } }
-    ]},
   { id:'power', text:'What kind of powertrain are you leaning toward?',
     answers:[
       { label:'Regular gasoline (keep it simple)', prefer:'gas', tags:{ rvr:3, 'eclipse-cross':3, outlander:3, 'outlander-phev':-3, 'eclipse-sportback':-5 } },
@@ -47,7 +40,7 @@ const STAGE1 = [
     ]},
   { id:'priority', text:'What matters most once the basics are covered?',
     answers:[
-      { label:'Value and a lower payment', tags:{ rvr:4, 'eclipse-cross':2, outlander:1, 'outlander-phev':0, 'eclipse-sportback':0 } },
+      { label:'Value and a lower payment', value:true, tags:{ rvr:4, 'eclipse-cross':2, outlander:1, 'outlander-phev':0, 'eclipse-sportback':0 } },
       { label:'Comfort and convenience (heat, liftgate, easy access)', tags:{ outlander:2, 'outlander-phev':2, 'eclipse-cross':2, rvr:1, 'eclipse-sportback':2 } },
       { label:'Tech and driver assistance', tags:{ 'eclipse-sportback':3, 'outlander-phev':2, outlander:2, 'eclipse-cross':2, rvr:0 } },
       { label:'A more premium, dressed-up feel', tags:{ outlander:2, 'outlander-phev':2, 'eclipse-sportback':2, 'eclipse-cross':1, rvr:0 } }
@@ -235,6 +228,10 @@ function render(){
       <p class="eyebrow">Your ${esc(m.yearLabel)} ${esc(m.name)} trims</p>
       <h2>Your recommended trim level${ranked.length===1?'':'s'}.</h2>
       <p class="lede">Shown from lowest to highest price, with approximate weekly payments and the difference versus the lowest (Best Price Option).</p>
+      <div class="trim-help">
+        <a class="cta trim-help-btn" id="trimHelpBtn" href="/finder/trim?model=${encodeURIComponent(m.id)}">Help me choose the right trim</a>
+        <p class="fine">Not sure which of these is right? Answer a few quick questions about the features you want and we'll recommend one ${esc(m.name)} trim, and explain why.</p>
+      </div>
       <div class="cards">${ranked.map((t,i)=>trimCard(m,t,i,low)).join('')}</div>
       ${isPhev(m) && fuelSavingsCalculatorUrl()?`<div class="cta-row primary">
         <a class="red" href="${esc(fuelSavingsCalculatorUrl())}" target="_blank" rel="noopener">PHEV Fuel Savings Calculator</a>
@@ -329,7 +326,7 @@ function answerS2(i){
 function scoreModels(){
   const models = availableModels();
   const scores = Object.fromEntries(models.map(m=>[m.id,0]));
-  let needThird=false, needAwd=false, prefer='any', charge='unsure', weeklyMax=999;
+  let needThird=false, needAwd=false, prefer='any', charge='unsure', value=false;
   STAGE1.forEach((q,qi)=>{
     const a = q.answers[state.answers[qi]];
     if (!a) return;
@@ -337,7 +334,7 @@ function scoreModels(){
     if (a.needAwd) needAwd=true;
     if (a.prefer) prefer=a.prefer;
     if (a.charge) charge=a.charge;
-    if (a.weeklyMax) weeklyMax=a.weeklyMax;
+    if (a.value) value=true;
     Object.entries(a.tags||{}).forEach(([fam,n])=>{
       models.forEach(m=>{
         if ((m.family||m.id)===fam) scores[m.id]=(scores[m.id]||0)+n;
@@ -345,9 +342,6 @@ function scoreModels(){
     });
   });
   models.forEach(m=>{
-    const w = weeklyFor(m);
-    if (w > weeklyMax+15) scores[m.id]-=4;
-    else if (w <= weeklyMax) scores[m.id]+=1;
     if (needThird && m.seats<7) scores[m.id]-=20;
     if (needAwd && m.drive==='fwd_only') scores[m.id]-=12;
     if (prefer==='ev' && m.powertrain!=='ev') scores[m.id]-=3;
@@ -355,7 +349,7 @@ function scoreModels(){
     if (prefer==='gas' && m.powertrain!=='gas') scores[m.id]-=4;
     if ((prefer==='ev' || prefer==='phev') && charge==='none' && m.powertrain!=='gas') scores[m.id]-=3;
   });
-  const ranked = models.map(m=>({ model:m, score:scores[m.id], why:whyFor(m, {needThird,needAwd,prefer,charge,weeklyMax}) }))
+  const ranked = models.map(m=>({ model:m, score:scores[m.id], why:whyFor(m, {needThird,needAwd,prefer,charge,value}) }))
     .sort((a,b)=> b.score-a.score || a.model.startingMsrp-b.model.startingMsrp);
   // If third row is required, prefer two 7-seaters when possible
   let picks = ranked;
@@ -371,7 +365,7 @@ function whyFor(m, ctx){
   if (ctx.needAwd && m.drive!=='fwd_only') bits.push(m.whyHints.awd);
   if (ctx.prefer==='ev' && m.powertrain==='ev') bits.push(m.whyHints.ev || m.whyHints.range);
   if (ctx.prefer==='phev' && m.powertrain==='phev') bits.push(m.whyHints.phev);
-  if (ctx.weeklyMax<=100 && m.whyHints.budget) bits.push(m.whyHints.budget);
+  if (ctx.value && m.whyHints.budget) bits.push(m.whyHints.budget);
   if (m.whyHints.cargo && (m.seats>=7 || m.cargoL)) bits.push(m.whyHints.cargo || m.whyHints.size);
   bits.push(m.tagline);
   return [...new Set(bits.filter(Boolean))].slice(0,3).join(' ');
