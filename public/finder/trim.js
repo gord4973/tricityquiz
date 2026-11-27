@@ -32,7 +32,7 @@ function payDisclaimer(m){
   return `*Weekly payments are estimates for comparison purposes only and do not include applicable fees and taxes. `+
     `They are calculated on MSRP only, at ${f.aprPercent}% APR over ${f.termMonths} months (${n} weekly payments), $0 down, on approved credit, `+
     `using Mitsubishi Canada BC finance rates valid ${g.offerWindowLabel || 'for a limited time'}.`+
-    (f.loyaltyNote ? ' '+f.loyaltyNote : '')+` Rates and programs can change. See dealer for details.`;
+    (f.loyaltyNote ? ' '+String(f.loyaltyNote).split(/(?<=\.)\s/)[0] : '')+` Rates and programs can change. See dealer for details.`;
 }
 
 const $ = id => document.getElementById(id);
