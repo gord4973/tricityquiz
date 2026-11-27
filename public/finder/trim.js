@@ -214,6 +214,9 @@ function render(){
         <h3>${esc(next.name)} · ${MONEY.format(next.msrp)} MSRP <span class="delta">(+${MONEY.format(next.msrp-t.msrp)})</span></h3>
         <p class="fine">${next.buildsOn===idx?'Adds':'Highlights'}: ${esc(next.adds.slice(0,5).join(', '))}${next.adds.length>5?' and more':''}.</p>
       </article>`:''}
+      ${M.powertrain==='phev' && DATA.links && DATA.links.fuelSavingsCalculator?`<div class="cta-row primary">
+        <a class="red" href="${esc(DATA.links.fuelSavingsCalculator)}" target="_blank" rel="noopener">PHEV Fuel Savings Calculator</a>
+      </div>`:''}
       ${(r.tow||charge)?`<div class="notes">
         ${r.tow?`<p><strong>Towing:</strong> ${esc(M.towing)}</p>`:''}
         ${charge?`<p><strong>Charging:</strong> ${esc(M.charging.range)} ${esc(charge)}</p>`:''}

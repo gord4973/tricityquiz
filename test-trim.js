@@ -10,12 +10,16 @@ for(const [vw,vh,tag] of [[412,915,'phone'],[1024,1366,'ipad']]){
  while(await p.$('.choice')){const t=await p.$eval('h2',e=>e.textContent);const st=await p.$eval('.step',e=>e.textContent).catch(()=>'');
   if(await p.$('.selected-model'))break;qtexts.push(t+' ['+st+']');await p.click('.choice');await sleep(60)}
  ok(!qtexts.some(t=>/weekly payment/i.test(t)),`${tag}: stage1 has no weekly-payment question (${qtexts.length} qs: ${qtexts.map(t=>t.split(' [')[1]).join(',')})`);
- const picked=await p.$eval('[data-pick]',e=>e.dataset.pick);await p.click('[data-pick]');await sleep(100);
- while(await p.$('.choice')){await p.click('.choice');await sleep(60)}
- const href=await p.$eval('#trimHelpBtn',e=>e.getAttribute('href')).catch(()=>null);
- ok(href===`/finder/trim?model=${picked}`,`${tag}: final finder screen has trim button -> ${href}`);
+ const picks=await p.$$eval('[data-pick]',es=>es.map(e=>({id:e.dataset.pick,href:e.getAttribute('href'),txt:e.textContent.trim(),h:e.getBoundingClientRect().height,w:e.scrollWidth<=e.clientWidth+1})));
+ ok(picks.length===2&&picks.every(x=>x.href===`/finder/trim?model=${x.id}`&&/^Choose the .+, and help me choose a trim level$/.test(x.txt)&&x.w),`${tag}: match buttons -> ${picks.map(x=>x.txt+' => '+x.href+' h'+Math.round(x.h)).join(' | ')}`);
+ ok(!(await p.$('#trimHelpBtn')),`${tag}: old red trim button removed`);
+ const el=await p.$('[data-pick]');await el.evaluate(e=>e.scrollIntoView({block:'center'}));await sleep(200);
  await p.screenshot({path:`screens/${PFX}-${tag}-finder-final.png`});
- await p.click('#trimHelpBtn');await p.waitForSelector('#goBtn');
+ await Promise.all([p.waitForNavigation({waitUntil:'networkidle0'}),el.click()]);await p.waitForSelector('#goBtn');
+ const sel0=await p.$eval('.selected-model',e=>e.textContent);ok(sel0.includes(picks[0].id.includes('rvr')?'RVR':sel0.split(' · ')[0].slice(5)),`${tag}: clicked ${picks[0].id} -> trim quiz on ${sel0}`);
+ await p.goBack({waitUntil:'networkidle0'});await sleep(400);const back=await p.$$eval('[data-pick]',e=>e.length).catch(()=>0);ok(back===2,`${tag}: browser Back returns to the matches screen (${back} cards)`);
+ await p.goto(B+'/finder/trim?model='+picks[0].id,{waitUntil:'networkidle0'});
+await p.waitForSelector('#goBtn');
  const sel=await p.$eval('.selected-model',e=>e.textContent);ok(/Outlander|RVR|Eclipse/.test(sel),`${tag}: trim quiz preloaded with ${sel}`);
  await p.screenshot({path:`screens/${PFX}-${tag}-trim-intro.png`});
  // Run every model through the UI with a mixed answer pattern

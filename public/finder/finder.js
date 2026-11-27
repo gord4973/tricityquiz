@@ -200,7 +200,7 @@ function render(){
       <p class="lede">Pick the one you want to trim out next.</p>
       <div class="cards">${[first,second].map((p,idx)=>modelCard(p, idx===0?'First choice':'Second choice')).join('')}</div>
     </section>`;
-    app.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>chooseModel(b.dataset.pick));
+    app.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>saveMatches());
     return;
   }
   if (state.step==='s2'){
@@ -228,10 +228,6 @@ function render(){
       <p class="eyebrow">Your ${esc(m.yearLabel)} ${esc(m.name)} trims</p>
       <h2>Your recommended trim level${ranked.length===1?'':'s'}.</h2>
       <p class="lede">Shown from lowest to highest price, with approximate weekly payments and the difference versus the lowest (Best Price Option).</p>
-      <div class="trim-help">
-        <a class="cta trim-help-btn" id="trimHelpBtn" href="/finder/trim?model=${encodeURIComponent(m.id)}">Help me choose the right trim</a>
-        <p class="fine">Not sure which of these is right? Answer a few quick questions about the features you want and we'll recommend one ${esc(m.name)} trim, and explain why.</p>
-      </div>
       <div class="cards">${ranked.map((t,i)=>trimCard(m,t,i,low)).join('')}</div>
       ${isPhev(m) && fuelSavingsCalculatorUrl()?`<div class="cta-row primary">
         <a class="red" href="${esc(fuelSavingsCalculatorUrl())}" target="_blank" rel="noopener">PHEV Fuel Savings Calculator</a>
@@ -277,7 +273,8 @@ function modelCard(p, label){
     <p class="why">${esc(p.why)}</p>
     <ul class="features">${m.highlights.map(h=>`<li>${esc(h)}</li>`).join('')}</ul>
     ${m.note?`<p class="fine">${esc(m.note)}</p>`:''}
-    <button type="button" class="pick" data-pick="${esc(m.id)}">Choose the ${esc(m.name)}</button>
+    <a class="pick pick-link" data-pick="${esc(m.id)}" href="/finder/trim?model=${encodeURIComponent(m.id)}">Choose the ${esc(m.name)}, and help me choose a trim level</a>
+    <p class="fine pick-note">Opens our trim selection tool for the ${esc(m.yearLabel)} ${esc(m.name)}.</p>
   </article>`;
 }
 function trimCard(m,t,i,low){
@@ -304,6 +301,19 @@ function answerS1(i){
   state.answers[state.s1] = i;
   if (state.s1 < STAGE1.length-1){ state.s1++; render(); }
   else { state.picks = scoreModels(); state.step='models'; render(); }
+}
+function saveMatches(){
+  try { sessionStorage.setItem('finderMatches', JSON.stringify({ answers: state.answers, at: Date.now() })); } catch(e){}
+}
+function restoreMatches(){
+  try {
+    const nav = (performance.getEntriesByType && performance.getEntriesByType('navigation')[0]) || {};
+    if (nav.type !== 'back_forward') return false;
+    const saved = JSON.parse(sessionStorage.getItem('finderMatches') || 'null');
+    if (!saved || !Array.isArray(saved.answers) || saved.answers.length !== STAGE1.length || Date.now()-saved.at > 6*3600e3) return false;
+    state.step='models'; state.s1=STAGE1.length-1; state.answers=saved.answers; state.picks=scoreModels();
+    render(); return true;
+  } catch(e){ return false; }
 }
 function chooseModel(id){
   state.chosen = id;
@@ -410,6 +420,7 @@ function goBack(){
   if (state.step==='end'){ state.step='s2'; state.s2=trimQuestions(state.chosen).length-1; render(); }
 }
 function showIntro(){
+  try { sessionStorage.removeItem('finderMatches'); } catch(e){}
   state = { step:'intro', s1:0, s2:0, answers:[], trimAnswers:[], picks:null, chosen:null, trims:null };
   $('progressWrap').hidden=true; $('nav').hidden=true; $('restartBtn').hidden=true;
   $('app').innerHTML = `<section class="screen" id="intro">
@@ -441,6 +452,7 @@ window.addEventListener('DOMContentLoaded', async ()=>{
     if (!r.ok) throw new Error('HTTP '+r.status);
     DATA = await r.json();
     armStart();
+    restoreMatches();
   } catch (err) {
     const btn = $('startBtn');
     if (btn){ btn.disabled = true; btn.textContent = "Couldn't load — please refresh"; }
