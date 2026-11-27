@@ -12,6 +12,8 @@ for(const [vw,vh,tag] of [[412,915,'phone'],[1024,1366,'ipad']]){
  ok(!qtexts.some(t=>/weekly payment/i.test(t)),`${tag}: stage1 has no weekly-payment question (${qtexts.length} qs: ${qtexts.map(t=>t.split(' [')[1]).join(',')})`);
  const picks=await p.$$eval('[data-pick]',es=>es.map(e=>({id:e.dataset.pick,href:e.getAttribute('href'),txt:e.textContent.trim(),h:e.getBoundingClientRect().height,w:e.scrollWidth<=e.clientWidth+1})));
  ok(picks.length===2&&picks.every(x=>x.href===`/finder/trim?model=${x.id}`&&/^Choose the .+, and help me choose a trim level$/.test(x.txt)&&x.w),`${tag}: match buttons -> ${picks.map(x=>x.txt+' => '+x.href+' h'+Math.round(x.h)).join(' | ')}`);
+ const fdisc=await p.$eval('.pay-disclaimer',e=>e.textContent).catch(()=>'');ok(/comparison purposes only/.test(fdisc)&&/do not include applicable taxes or other fees/.test(fdisc),`${tag}: match-card payment disclaimer present`);
+ const cardWk=await p.evaluate(()=>DATA.models.map(m=>[m.id,(modelCard({model:m,why:''},'x').match(/approx\. (\$[\d,.]+) \/ week/)||[])[1]]));
  ok(!(await p.$('#trimHelpBtn')),`${tag}: old red trim button removed`);
  const el=await p.$('[data-pick]');await el.evaluate(e=>e.scrollIntoView({block:'center'}));await sleep(200);
  await p.screenshot({path:`screens/${PFX}-${tag}-finder-final.png`});
@@ -19,6 +21,8 @@ for(const [vw,vh,tag] of [[412,915,'phone'],[1024,1366,'ipad']]){
  const sel0=await p.$eval('.selected-model',e=>e.textContent);ok(sel0.includes(picks[0].id.includes('rvr')?'RVR':sel0.split(' · ')[0].slice(5)),`${tag}: clicked ${picks[0].id} -> trim quiz on ${sel0}`);
  await p.goBack({waitUntil:'networkidle0'});await sleep(400);const back=await p.$$eval('[data-pick]',e=>e.length).catch(()=>0);ok(back===2,`${tag}: browser Back returns to the matches screen (${back} cards)`);
  await p.goto(B+'/finder/trim?model='+picks[0].id,{waitUntil:'networkidle0'});
+ const trimWk=await p.evaluate(()=>{const F=new Intl.NumberFormat('en-CA',{style:'currency',currency:'CAD',minimumFractionDigits:2,maximumFractionDigits:2});return TrimCore.DATA.models.map(m=>[m.id,F.format(TrimCore.weekly(m,m.trims[0]))])});
+ for(const [id,w] of cardWk){const t=(trimWk.find(x=>x[0]===id)||[])[1];ok(w&&w===t,`${tag}: ${id} match card ${w}/wk == trim tool base trim ${t}/wk`)}
 await p.waitForSelector('#goBtn');
  const sel=await p.$eval('.selected-model',e=>e.textContent);ok(/Outlander|RVR|Eclipse/.test(sel),`${tag}: trim quiz preloaded with ${sel}`);
  await p.screenshot({path:`screens/${PFX}-${tag}-trim-intro.png`});
@@ -32,7 +36,7 @@ await p.waitForSelector('#goBtn');
    else{if(id==='outlander-2027'&&n===2)await p.screenshot({path:`screens/${PFX}-${tag}-trim-question.png`});await ch[Math.min(ch.length-1,n%3)].click()}await sleep(50)}
   const rec=await p.$eval('.rec-name',e=>e.textContent).catch(()=>null);ok(!!rec,`${tag}: ${id} ${qs.length} questions -> ${rec}`);
   const pay=await p.evaluate(()=>({price:document.querySelector('.result-card .price').textContent,note:(document.querySelector('.pay-note')||{}).textContent||'',h:[...document.querySelectorAll('.result-card h3.sub')].map(e=>e.textContent).join(' / '),up:(document.querySelector('.move-up')||{}).textContent||''}));
-  ok(/approx\. \$[\d,]+\.\d\d \/ week\*/.test(pay.price)&&/comparison purposes only/.test(pay.note)&&/do not include applicable fees and taxes/.test(pay.note),`${tag}: ${id} payments: ${pay.price} | ${pay.h.split(' / ')[1]||''} | ${pay.up}`);
+  ok(/approx\. \$[\d,]+\.\d\d \/ week†/.test(pay.price)&&/comparison purposes only/.test(pay.note)&&/include freight & PDI.*do not include applicable taxes or other fees/.test(pay.note),`${tag}: ${id} payments: ${pay.price} | ${pay.h.split(' / ')[1]||''} | ${pay.up}`);
   if(tag==='phone')console.log('   Q:',qs.join(' | '));
   if(tag==='phone'&&id==='eclipse-sportback-2027')console.log('   DISCLAIMER:',pay.note);
   if(id==='outlander-2027'||id==='outlander-phev-2026')await p.screenshot({path:`screens/${PFX}-${tag}-trim-result-${id}.png`,fullPage:true});}

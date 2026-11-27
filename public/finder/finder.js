@@ -104,34 +104,14 @@ const MONEY2 = new Intl.NumberFormat('en-CA',{ style:'currency', currency:'CAD',
 let DATA = null;
 let state = { step:'intro', s1:0, s2:0, answers:[], trimAnswers:[], picks:null, chosen:null, trims:null };
 
-function weeklyPayment(principal, aprPercent, termMonths, ppy){
-  const n = termMonths * ppy / 12;
-  const r = (aprPercent/100) / ppy;
-  if (!r) return principal / n;
-  return principal * r / (1 - Math.pow(1+r, -n));
-}
+const weeklyPayment = FinderPay.weeklyPayment;
 function availableModels(){
   return (DATA.models || []).filter(m => m.inStock !== false);
 }
-function docFee(model){
-  const f = DATA.finance || {};
-  const mf = model.finance || {};
-  return (mf.docFee != null ? mf.docFee : (f.docFee || 0));
-}
-function feesFor(model){
-  const mf = model.finance || {};
-  return (mf.freightPdi || 0) + (mf.acCharge || 0) + (mf.tireDuty || 0) + (mf.ehf || 0) + docFee(model);
-}
-function amountFor(model, trim){
-  const f = DATA.finance || {};
-  const msrp = trim ? trim.msrp : model.startingMsrp;
-  return msrp + feesFor(model) - (f.downPayment || 0);
-}
-function weeklyFor(model, trim){
-  const f = DATA.finance || {};
-  const mf = model.finance || {};
-  return weeklyPayment(amountFor(model, trim), mf.aprPercent, mf.termMonths, f.paymentsPerYear || 52);
-}
+function docFee(model){ return FinderPay.docFee(DATA, model); }
+function feesFor(model){ return FinderPay.feesFor(DATA, model); }
+function amountFor(model, trim){ return FinderPay.amountFor(DATA, model, trim); }
+function weeklyFor(model, trim){ return FinderPay.weeklyFor(DATA, model, trim); }
 function familyOf(modelOrId){
   const m = typeof modelOrId === 'string' ? modelById(modelOrId) : modelOrId;
   return (m && m.family) || (m && m.id) || modelOrId;
@@ -199,6 +179,7 @@ function render(){
       <h2>Here are your first and second choices.</h2>
       <p class="lede">Pick the one you want to trim out next.</p>
       <div class="cards">${[first,second].map((p,idx)=>modelCard(p, idx===0?'First choice':'Second choice')).join('')}</div>
+      <div class="disclaimer pay-disclaimer"><p>${esc(FinderPay.disclaimer(DATA, [first.model, second.model]))}</p></div>
     </section>`;
     app.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>saveMatches());
     return;
@@ -268,7 +249,7 @@ function modelCard(p, label){
     <span class="rank">${esc(label)}</span>
     <img src="${esc(m.image)}" alt="${esc(m.yearLabel)} Mitsubishi ${esc(m.name)}">
     <h3>${esc(m.yearLabel)} ${esc(m.name)}</h3>
-    <p class="price">From ${MONEY.format(m.startingMsrp)} MSRP · approx. ${MONEY2.format(w)} / week${phev?'*':''}</p>
+    <p class="price">From ${MONEY.format(m.startingMsrp)} MSRP · approx. ${MONEY2.format(w)} / week†${phev?'*':''}</p>
     ${phev?`<p class="phev-note">* Fuel savings from a PHEV vs traditional gas vehicles may significantly reduce your overall monthly cost.</p>`:''}
     <p class="why">${esc(p.why)}</p>
     <ul class="features">${m.highlights.map(h=>`<li>${esc(h)}</li>`).join('')}</ul>
