@@ -31,7 +31,10 @@ await p.waitForSelector('#goBtn');
      if(id==='outlander-2027'&&n===4)await p.screenshot({path:`screens/${PFX}-${tag}-trim-question-multi.png`});await p.click('#nextBtn')}
    else{if(id==='outlander-2027'&&n===2)await p.screenshot({path:`screens/${PFX}-${tag}-trim-question.png`});await ch[Math.min(ch.length-1,n%3)].click()}await sleep(50)}
   const rec=await p.$eval('.rec-name',e=>e.textContent).catch(()=>null);ok(!!rec,`${tag}: ${id} ${qs.length} questions -> ${rec}`);
+  const pay=await p.evaluate(()=>({price:document.querySelector('.result-card .price').textContent,note:(document.querySelector('.pay-note')||{}).textContent||'',h:[...document.querySelectorAll('.result-card h3.sub')].map(e=>e.textContent).join(' / '),up:(document.querySelector('.move-up')||{}).textContent||''}));
+  ok(/approx\. \$[\d,]+\.\d\d \/ week\*/.test(pay.price)&&/comparison purposes only/.test(pay.note)&&/do not include applicable fees and taxes/.test(pay.note),`${tag}: ${id} payments: ${pay.price} | ${pay.h.split(' / ')[1]||''} | ${pay.up}`);
   if(tag==='phone')console.log('   Q:',qs.join(' | '));
+  if(tag==='phone'&&id==='eclipse-sportback-2027')console.log('   DISCLAIMER:',pay.note);
   if(id==='outlander-2027'||id==='outlander-phev-2026')await p.screenshot({path:`screens/${PFX}-${tag}-trim-result-${id}.png`,fullPage:true});}
  // Exhaustive logic check in-page: every single-choice combination x a few multi patterns
  const res=await p.evaluate(()=>{const out=[];for(const m of TrimCore.DATA.models){const qs=TrimCore.questionsFor(m);let combos=[[]];
@@ -39,6 +42,8 @@ await p.waitForSelector('#goBtn');
    const recs={};let bad=0;for(const c of combos){const r=TrimCore.recommend(m,c);if(!r||!r.rec)bad++;else recs[r.rec.name]=(recs[r.rec.name]||0)+1}
    out.push({id:m.id,combos:combos.length,bad,trims:m.trims.length,reached:Object.keys(recs).length,recs})}return out});
  for(const r of res)ok(r.bad===0,`${tag}: ${r.id} ${r.combos} answer combos all recommend a trim; ${r.reached}/${r.trims} trims reachable ${JSON.stringify(r.recs)}`);
+ const exp=await p.evaluate(()=>{const ms=TrimCore.DATA.models;return ms.map(m=>[m.id,TrimCore.paymentsActive(m,new Date('2026-11-30T23:00:00-08:00')),TrimCore.paymentsActive(m,new Date('2026-12-01T00:30:00-08:00'))])});
+ ok(exp.every(x=>x[1]===true&&x[2]===false),`${tag}: payments shown through Nov 30 and hidden from Dec 1 (PT) for all models`);
  // no-param picker
  await p.goto(B+'/finder/trim',{waitUntil:'networkidle0'});const cards=await p.$$eval('[data-model]',e=>e.length);ok(cards===7,`${tag}: picker shows ${cards} models`);
  await p.screenshot({path:`screens/${PFX}-${tag}-trim-picker.png`,fullPage:true});

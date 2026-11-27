@@ -10,7 +10,30 @@ const LABELS = {
   wireless:'Wireless phone charger', nav:'Built-in navigation', memory:'Memory driver’s seat', noir:'NOIR blacked-out styling'
 };
 const MONEY = new Intl.NumberFormat('en-CA',{ style:'currency', currency:'CAD', maximumFractionDigits:0 });
-let DATA = null, M = null, QS = [], state = null;
+let DATA = null, M = null, QS = [], state = null, FIN = null;
+const MONEY2 = new Intl.NumberFormat('en-CA',{ style:'currency', currency:'CAD', minimumFractionDigits:2, maximumFractionDigits:2 });
+
+// Weekly payments: the same model rate/term/payment schedule the finder uses (finder-data.json, BC finance offers),
+// but calculated on MSRP only, so the comparison figures exclude all fees and taxes. Hidden once the offers expire.
+function finFor(m){ return FIN && FIN.models && (FIN.models.find(x=>x.id===m.id)||{}).finance || null; }
+function paymentsActive(m, now){
+  const f = finFor(m); const exp = f && (f.offerExpiry || (FIN.finance||{}).offerExpiry);
+  if (!f || !f.aprPercent || !f.termMonths || !exp) return false;
+  return (now || new Date()) <= new Date(exp + 'T23:59:59-08:00');
+}
+function weekly(m, t){
+  const f = finFor(m), ppy = (FIN.finance||{}).paymentsPerYear || 52;
+  const n = f.termMonths * ppy / 12, r = (f.aprPercent/100) / ppy;
+  return r ? t.msrp * r / (1 - Math.pow(1+r, -n)) : t.msrp / n;
+}
+function payDisclaimer(m){
+  const f = finFor(m), g = FIN.finance || {}, ppy = g.paymentsPerYear || 52;
+  const n = Math.round(f.termMonths * ppy / 12);
+  return `*Weekly payments are estimates for comparison purposes only and do not include applicable fees and taxes. `+
+    `They are calculated on MSRP only, at ${f.aprPercent}% APR over ${f.termMonths} months (${n} weekly payments), $0 down, on approved credit, `+
+    `using Mitsubishi Canada BC finance rates valid ${g.offerWindowLabel || 'for a limited time'}.`+
+    (f.loyaltyNote ? ' '+f.loyaltyNote : '')+` Rates and programs can change. See dealer for details.`;
+}
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
@@ -182,6 +205,9 @@ function render(){
   if (state.step==='result'){
     setProgress(1);
     const r = recommend(M, state.answers), t = r.rec;
+    const pay = paymentsActive(M);
+    const wk = x => pay ? weekly(M, x) : 0;
+    const wkDiff = (a, b) => pay ? ` · +${MONEY2.format(wk(a)-wk(b))}/week` : '';
     const idx = M.trims.indexOf(t);
     const below = t.buildsOn!=null ? M.trims[t.buildsOn] : null;
     const next = M.trims[idx+1];
@@ -198,11 +224,12 @@ function render(){
         <span class="rank">Recommended for you</span>
         <img src="${esc(M.image)}" alt="${esc(M.yearLabel)} Mitsubishi ${esc(M.name)}">
         <h2 class="rec-name">${esc(M.yearLabel)} ${esc(M.name)} ${esc(t.name)}</h2>
-        <p class="price">${MONEY.format(t.msrp)} MSRP</p>
+        <p class="price">${MONEY.format(t.msrp)} MSRP${pay?` · approx. ${MONEY2.format(wk(t))} / week*`:''}</p>
+        ${pay?`<p class="fine pay-note">${esc(payDisclaimer(M))}</p>`:''}
         <h3 class="sub">Why this trim</h3>
         <p class="why-strong">${esc(why)}</p>
-        ${missTxt.length?`<p class="miss">Not included on this trim: ${esc(missTxt.join(', '))}.${r.stretch?` The <strong>${esc(r.stretch.name)}</strong> (${MONEY.format(r.stretch.msrp)} MSRP, +${MONEY.format(r.stretch.msrp-t.msrp)}) has everything on your list.`:''}</p>`:''}
-        <h3 class="sub">${below?`What it adds over the ${esc(below.name)} (+${MONEY.format(t.msrp-below.msrp)} MSRP)`:'Key standard features'}</h3>
+        ${missTxt.length?`<p class="miss">Not included on this trim: ${esc(missTxt.join(', '))}.${r.stretch?` The <strong>${esc(r.stretch.name)}</strong> (${MONEY.format(r.stretch.msrp)} MSRP, +${MONEY.format(r.stretch.msrp-t.msrp)}${pay?`, about +${MONEY2.format(wk(r.stretch)-wk(t))}/week*`:''}) has everything on your list.`:''}</p>`:''}
+        <h3 class="sub">${below?`What it adds over the ${esc(below.name)} (+${MONEY.format(t.msrp-below.msrp)} MSRP${wkDiff(t,below)}${pay?'*':''})`:'Key standard features'}</h3>
         <ul class="features">${t.adds.map(a=>`<li>${esc(a)}</li>`).join('')}</ul>
         <div class="cta-row card-ctas">
           <a class="red" href="${esc(inventoryUrl(M,t))}" target="_blank" rel="noopener">Check Out Our Inventory</a>
@@ -212,6 +239,7 @@ function render(){
       ${next && next!==r.stretch?`<article class="card step-up">
         <span class="rank dark-rank">One step up</span>
         <h3>${esc(next.name)} · ${MONEY.format(next.msrp)} MSRP <span class="delta">(+${MONEY.format(next.msrp-t.msrp)})</span></h3>
+        ${pay?`<p class="move-up">Just <strong>+${MONEY2.format(wk(next)-wk(t))}/week more*</strong> (approx. ${MONEY2.format(wk(next))} / week)</p>`:''}
         <p class="fine">${next.buildsOn===idx?'Adds':'Highlights'}: ${esc(next.adds.slice(0,5).join(', '))}${next.adds.length>5?' and more':''}.</p>
       </article>`:''}
       ${M.powertrain==='phev' && DATA.links && DATA.links.fuelSavingsCalculator?`<div class="cta-row primary">
@@ -250,8 +278,10 @@ window.addEventListener('DOMContentLoaded', async ()=>{
   $('backBtn').onclick=goBack;
   $('restartBtn').onclick=()=>{ if (confirm('Start the trim quiz over?')) showPicker(); };
   try {
-    const r = await fetch('/finder/trim-data.json'); if (!r.ok) throw new Error('HTTP '+r.status);
+    const [r, rf] = await Promise.all([fetch('/finder/trim-data.json'), fetch('/finder/finder-data.json').catch(()=>null)]);
+    if (!r.ok) throw new Error('HTTP '+r.status);
     DATA = await r.json();
+    try { if (rf && rf.ok) FIN = await rf.json(); } catch(e){ FIN = null; }
   } catch (err){
     $('app').innerHTML = `<section class="screen"><p class="lede">Couldn’t load trim details. Please refresh the page.</p></section>`;
     console.error(err); return;
@@ -259,4 +289,4 @@ window.addEventListener('DOMContentLoaded', async ()=>{
   const id = new URLSearchParams(location.search).get('model');
   if (id && modelById(id)) startModel(id); else showPicker();
 });
-window.TrimCore = { questionsFor, recommend:(m,a)=>{ QS=questionsFor(m); return recommend(m,a); }, get DATA(){ return DATA; } };
+window.TrimCore = { questionsFor, recommend:(m,a)=>{ QS=questionsFor(m); return recommend(m,a); }, get DATA(){ return DATA; }, paymentsActive, weekly, payDisclaimer };
