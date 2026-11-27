@@ -147,3 +147,14 @@ a.pick.pick-link{display:flex;align-items:center;justify-content:center;text-ali
 .pay-note{margin:2px 0 8px;font-size:.78rem}
 .move-up{margin:6px 0 2px;font-size:1rem}
 .move-up strong{color:var(--red)}
+/* Model picker entry page (/trim) */
+.mp-price{font-weight:800;font-size:.92rem;margin-top:4px}
+.mp-wk{font-weight:700;font-size:.85rem;color:var(--red)}
+.mp-go{display:block;margin-top:10px;background:var(--black);color:#fff;border-radius:10px;padding:10px 8px;text-align:center;font-weight:800;font-size:.85rem;line-height:1.2}
+.model-pick .mp-sub{margin-top:2px}
+.model-pick{justify-content:flex-start}
+.model-pick .mp-go{margin-top:auto}
+.model-pick img{margin-bottom:8px}
+.model-pick .mp-sub{margin-bottom:10px}
+.not-sure{text-align:center;font-weight:700;margin:20px 0 16px;line-height:1.5}
+.not-sure a{color:var(--red)}

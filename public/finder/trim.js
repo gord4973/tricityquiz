@@ -120,29 +120,46 @@ function buildUrl(m, t){
 function setProgress(p){ $('progressBar').style.width = Math.round(Math.min(1,Math.max(0,p))*100)+'%'; }
 function chrome(show){ $('nav').hidden = !show; $('restartBtn').hidden = !show; $('progressWrap').hidden = !show; }
 
-function showPicker(){
-  state = { step:'pick' }; M = null; chrome(false);
-  history.replaceState(null,'','/finder/trim');
-  $('app').innerHTML = `<section class="screen">
-    <p class="eyebrow">Port Coquitlam, BC</p>
-    <h1>Let’s find the right trim for you.</h1>
-    <p class="lede">Pick a model, answer a few quick questions, and we’ll recommend the trim that fits your needs, and show you what it adds.</p>
-    <div class="cards model-grid">${DATA.models.map(m=>`<button type="button" class="card model-pick" data-model="${esc(m.id)}">
+const BASE = /^\/trim\/?$/.test(location.pathname) ? '/trim' : '/finder/trim';
+let ORIGIN = 'direct'; // 'picker' (came from the model picker), 'finder' (came from the finder matches), or 'direct'
+function showPicker(opts){
+  opts = opts || {};
+  state = { step:'pick' }; M = null; ORIGIN = 'direct'; chrome(false);
+  if (!opts.noHistory) history.replaceState({ view:'pick' },'',BASE);
+  document.title = 'Choose your Model, get help with your trim | Tricity Mitsubishi';
+  const pay = DATA.models.map(m=>{ const fm = finModel(m); return fm && paymentsActive(m) ? fm : null; });
+  const shown = pay.filter(Boolean);
+  $('app').innerHTML = `<section class="screen" id="trimPicker">
+    <p class="eyebrow">Tricity Mitsubishi · Port Coquitlam, BC</p>
+    <h1>Choose your Model, get help with your trim</h1>
+    <p class="lede">Already know which Mitsubishi you like? Tap it below, answer a few quick questions, and we’ll recommend the trim that fits you best, and show you what each step up adds.</p>
+    <div class="cards model-grid">${DATA.models.map((m,i)=>`<button type="button" class="card model-pick" data-model="${esc(m.id)}">
       <img src="${esc(m.image)}" alt="${esc(m.yearLabel)} Mitsubishi ${esc(m.name)}">
       <span class="mp-name">${esc(m.yearLabel)} ${esc(m.name)}</span>
-      <span class="mp-sub">${m.trims.length} trims · from ${MONEY.format(m.trims[0].msrp)} MSRP</span>
+      <span class="mp-price">From ${MONEY.format(m.trims[0].msrp)} MSRP</span>
+      ${pay[i]?`<span class="mp-wk">approx. ${MONEY2.format(FinderPay.weeklyFor(FIN, pay[i]))} / week\u2020</span>`:''}
+      <span class="mp-sub">${m.trims.length} trims</span>
+      <span class="mp-go">Help me choose a trim</span>
     </button>`).join('')}</div>
-    <p class="fine">Not sure which model yet? <a href="/finder">Find your perfect Mitsubishi</a> first.</p>
+    <p class="not-sure">Not sure which model? <a href="/finder">Take our Find Your Perfect Mitsubishi quiz</a></p>
+    ${shown.length?`<div class="disclaimer pay-disclaimer"><p>${esc(FinderPay.disclaimer(FIN, shown))}</p></div>`:''}
   </section>`;
-  $('app').querySelectorAll('[data-model]').forEach(b=>b.onclick=()=>startModel(b.dataset.model));
+  $('app').querySelectorAll('[data-model]').forEach(b=>b.onclick=()=>startModel(b.dataset.model, { push:true }));
   scrollTo(0,0);
 }
-function startModel(id){
+function startModel(id, opts){
+  opts = opts || {};
   M = modelById(id); if (!M) return showPicker();
   QS = questionsFor(M);
   state = { step:'intro', qi:0, answers:[] };
-  history.replaceState(null,'','/finder/trim?model='+encodeURIComponent(M.id));
+  const url = BASE+'?model='+encodeURIComponent(M.id);
+  if (opts.push){ ORIGIN = 'picker'; history.pushState({ view:'model', origin:'picker' },'',url); }
+  else if (!opts.noHistory) history.replaceState({ view:'model', origin:ORIGIN },'',url);
+  document.title = `${M.yearLabel} ${M.name}: Choose the Right Trim | Tricity Mitsubishi`;
   render();
+}
+function leaveIntro(){
+  if (ORIGIN==='picker' || ORIGIN==='finder') history.back(); else showPicker();
 }
 function render(){
   const app = $('app');
@@ -155,10 +172,10 @@ function render(){
       <h1>Which ${esc(M.name)} trim is right for you?</h1>
       <p class="lede">${QS.length} quick questions about what matters to you, then we’ll recommend the best-fit trim and explain why.</p>
       <button type="button" class="cta" id="goBtn">Let’s go</button>
-      <button type="button" class="ghost wide" id="otherBtn">Choose a different model</button>
+      <button type="button" class="ghost wide" id="otherBtn">${ORIGIN==='finder'?'Back to your matches':'Choose a different model'}</button>
     </section>`;
     $('goBtn').onclick=()=>{ state.step='q'; state.qi=0; render(); };
-    $('otherBtn').onclick=showPicker;
+    $('otherBtn').onclick=leaveIntro;
     scrollTo(0,0); return;
   }
   chrome(true);
@@ -245,7 +262,7 @@ function render(){
       </div>
       <div class="disclaimer"><p>${esc(DATA.msrpNote)} Features are from Mitsubishi Canada’s published trim information and can change by model year and build. Please confirm details with Tricity Mitsubishi.</p></div>
     </section>`;
-    $('againBtn').onclick=e=>{ e.preventDefault(); showPicker(); };
+    $('againBtn').onclick=e=>{ e.preventDefault(); if (ORIGIN==='picker') history.back(); else showPicker(); };
     scrollTo(0,0);
   }
 }
@@ -257,7 +274,7 @@ function goBack(){
   if (state.step==='result'){ state.step='q'; state.qi=QS.length-1; render(); return; }
   if (state.step==='q' && state.qi>0){ state.qi--; render(); return; }
   if (state.step==='q'){ state.step='intro'; render(); return; }
-  showPicker();
+  leaveIntro();
 }
 
 window.addEventListener('DOMContentLoaded', async ()=>{
@@ -273,6 +290,16 @@ window.addEventListener('DOMContentLoaded', async ()=>{
     console.error(err); return;
   }
   const id = new URLSearchParams(location.search).get('model');
+  try {
+    const ref = document.referrer ? new URL(document.referrer) : null;
+    if (ref && ref.origin===location.origin && /^\/finder\/?$/.test(ref.pathname)) ORIGIN = 'finder';
+  } catch(e){}
+  if (history.state && history.state.origin) ORIGIN = history.state.origin;
   if (id && modelById(id)) startModel(id); else showPicker();
+  window.addEventListener('popstate', ()=>{
+    const mid = new URLSearchParams(location.search).get('model');
+    if (mid && modelById(mid)){ ORIGIN = (history.state && history.state.origin) || ORIGIN; startModel(mid, { noHistory:true }); }
+    else showPicker({ noHistory:true });
+  });
 });
 window.TrimCore = { questionsFor, recommend:(m,a)=>{ QS=questionsFor(m); return recommend(m,a); }, get DATA(){ return DATA; }, paymentsActive, weekly, payDisclaimer };

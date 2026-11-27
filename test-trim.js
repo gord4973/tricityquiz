@@ -19,7 +19,7 @@ for(const [vw,vh,tag] of [[412,915,'phone'],[1024,1366,'ipad']]){
  await p.screenshot({path:`screens/${PFX}-${tag}-finder-final.png`});
  await Promise.all([p.waitForNavigation({waitUntil:'networkidle0'}),el.click()]);await p.waitForSelector('#goBtn');
  const sel0=await p.$eval('.selected-model',e=>e.textContent);ok(sel0.includes(picks[0].id.includes('rvr')?'RVR':sel0.split(' · ')[0].slice(5)),`${tag}: clicked ${picks[0].id} -> trim quiz on ${sel0}`);
- await p.goBack({waitUntil:'networkidle0'});await sleep(400);const back=await p.$$eval('[data-pick]',e=>e.length).catch(()=>0);ok(back===2,`${tag}: browser Back returns to the matches screen (${back} cards)`);
+ const obt=await p.$eval('#otherBtn',e=>e.textContent);ok(obt==='Back to your matches',`${tag}: trim intro from finder offers '${obt}'`);await Promise.all([p.waitForNavigation({waitUntil:'networkidle0'}),p.click('#otherBtn')]);await sleep(400);const back=await p.$$eval('[data-pick]',e=>e.length).catch(()=>0);ok(back===2,`${tag}: browser Back returns to the matches screen (${back} cards)`);
  await p.goto(B+'/finder/trim?model='+picks[0].id,{waitUntil:'networkidle0'});
  const trimWk=await p.evaluate(()=>{const F=new Intl.NumberFormat('en-CA',{style:'currency',currency:'CAD',minimumFractionDigits:2,maximumFractionDigits:2});return TrimCore.DATA.models.map(m=>[m.id,F.format(TrimCore.weekly(m,m.trims[0]))])});
  for(const [id,w] of cardWk){const t=(trimWk.find(x=>x[0]===id)||[])[1];ok(w&&w===t,`${tag}: ${id} match card ${w}/wk == trim tool base trim ${t}/wk`)}
@@ -50,6 +50,19 @@ await p.waitForSelector('#goBtn');
  ok(exp.every(x=>x[1]===true&&x[2]===false),`${tag}: payments shown through Nov 30 and hidden from Dec 1 (PT) for all models`);
  // no-param picker
  await p.goto(B+'/finder/trim',{waitUntil:'networkidle0'});const cards=await p.$$eval('[data-model]',e=>e.length);ok(cards===7,`${tag}: picker shows ${cards} models`);
+ for(const path of ['/trim','/finder/trim']){await p.goto(B+path,{waitUntil:'networkidle0'});await p.waitForSelector('#trimPicker');
+  const pk=await p.evaluate(()=>({h1:document.querySelector('h1').textContent,title:document.title,cards:[...document.querySelectorAll('[data-model]')].map(e=>[e.dataset.model,e.querySelector('.mp-price').textContent,(e.querySelector('.mp-wk')||{}).textContent||'']),disc:(document.querySelector('.pay-disclaimer')||{}).textContent||'',link:(document.querySelector('.not-sure a')||{}).href||'',ov:document.documentElement.scrollWidth>innerWidth}));
+  ok(pk.h1==='Choose your Model, get help with your trim'&&/Choose your Model/.test(pk.title),`${tag}: ${path} picker title "${pk.h1}"`);
+  ok(pk.cards.length===7&&pk.cards.every(c=>{const w=(cardWk.find(x=>x[0]===c[0])||[])[1];return /From \$[\d,]+ MSRP/.test(c[1])&&c[2]===`approx. ${w} / week†`}),`${tag}: ${path} 7 cards, weekly equals match cards: ${pk.cards.map(c=>c[0]+' '+c[2].replace('approx. ','')).join(', ')}`);
+  ok(/comparison purposes only/.test(pk.disc)&&/do not include applicable taxes or other fees/.test(pk.disc)&&/\/finder$/.test(pk.link)&&!pk.ov,`${tag}: ${path} disclaimer, finder link, no horizontal overflow`);
+  if(path==='/trim')await p.screenshot({path:`screens/${PFX}-${tag}-trim-picker.png`,fullPage:true});
+  if(path==='/trim'&&tag==='phone')await p.screenshot({path:`screens/${PFX}-phone-trim-picker-top.png`});
+  await p.click('[data-model="outlander-2027"]');await p.waitForSelector('#goBtn');
+  ok((await p.evaluate(()=>location.pathname+location.search))===`${path}?model=outlander-2027`&&(await p.$eval('#otherBtn',e=>e.textContent))==='Choose a different model',`${tag}: ${path} card -> ${await p.evaluate(()=>location.pathname+location.search)}`);
+  await p.click('#goBtn');await p.waitForSelector('.choice');await p.click('#backBtn');await p.waitForSelector('#goBtn');await p.click('#otherBtn');await p.waitForSelector('#trimPicker');
+  ok((await p.evaluate(()=>location.pathname+location.search))===path,`${tag}: ${path} in-app Back returns to picker`);
+  await p.click('[data-model="rvr-2027"]');await p.waitForSelector('#goBtn');await p.goBack();await p.waitForSelector('#trimPicker');
+  ok((await p.$$eval('[data-model]',e=>e.length))===7,`${tag}: ${path} browser Back returns to picker`);}
  await p.screenshot({path:`screens/${PFX}-${tag}-trim-picker.png`,fullPage:true});
  ok(errs.length===0,`${tag}: no page errors ${errs.join(';')}`);await p.close()}
 await b.close();console.log(fails?`${fails} FAILED`:'ALL PASS');process.exit(fails?1:0)})();
