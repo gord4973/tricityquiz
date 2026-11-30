@@ -154,6 +154,7 @@ function render(){
   const restart = $('restartBtn');
   const pwrap = $('progressWrap');
   if (state.step==='intro'){ nav.hidden=true; restart.hidden=true; pwrap.hidden=true; return; }
+  app.classList.remove('intro-layout');
   nav.hidden = false;
   restart.hidden = false;
   pwrap.hidden = false;
@@ -400,6 +401,29 @@ function goBack(){
   if (state.step==='s2'){ state.step='models'; render(); return; }
   if (state.step==='end'){ state.step='s2'; state.s2=trimQuestions(state.chosen).length-1; render(); }
 }
+// Display-only lineup on the intro screen: the same 7 models (image, name, starting MSRP, weekly)
+// shown on the /trim title page. Not clickable or focusable. Payments follow FinderPay.offerActive (hidden after expiry).
+function showLineup(){
+  const app = $('app'), intro = $('intro');
+  if (!DATA || !intro || $('lineup')) return;
+  const models = DATA.models || [];
+  const pay = models.map(m => FinderPay.offerActive(DATA, m) ? m : null);
+  const shown = pay.filter(Boolean);
+  const aside = document.createElement('aside');
+  aside.id = 'lineup'; aside.className = 'lineup';
+  aside.setAttribute('aria-label', 'The Mitsubishi models this finder chooses from');
+  aside.innerHTML = `<p class="eyebrow">Our current lineup</p>
+    <h2 class="lineup-title">We’ll choose from these ${models.length} models</h2>
+    <div class="lineup-grid">${models.map((m,i)=>`<div class="lineup-card">
+      <img src="${esc(m.image)}" alt="${esc(m.yearLabel)} Mitsubishi ${esc(m.name)}" draggable="false">
+      <span class="mp-name">${esc(m.yearLabel)} ${esc(m.name)}</span>
+      <span class="mp-price">From ${MONEY.format(m.startingMsrp)} MSRP</span>
+      ${pay[i]?`<span class="mp-wk">approx. ${MONEY2.format(weeklyFor(m))} / week\u2020</span>`:''}
+    </div>`).join('')}</div>
+    ${shown.length?`<p class="fine lineup-disc">${esc(FinderPay.disclaimer(DATA, shown))}</p>`:''}`;
+  app.appendChild(aside);
+  app.classList.add('intro-layout');
+}
 function showIntro(){
   try { sessionStorage.removeItem('finderMatches'); } catch(e){}
   state = { step:'intro', s1:0, s2:0, answers:[], trimAnswers:[], picks:null, chosen:null, trims:null };
@@ -411,7 +435,7 @@ function showIntro(){
     <button type="button" class="cta" id="startBtn" disabled>Loading…</button>
     <p class="fine">Takes about two minutes. Payments shown later are approximate estimates only, before taxes, using current BC finance offers (November 3–30, 2026).</p>
   </section>`;
-  if (DATA) armStart();
+  if (DATA){ armStart(); showLineup(); }
 }
 function start(){
   if (!DATA) return;
@@ -433,7 +457,7 @@ window.addEventListener('DOMContentLoaded', async ()=>{
     if (!r.ok) throw new Error('HTTP '+r.status);
     DATA = await r.json();
     armStart();
-    restoreMatches();
+    if (!restoreMatches()) showLineup();
   } catch (err) {
     const btn = $('startBtn');
     if (btn){ btn.disabled = true; btn.textContent = "Couldn't load — please refresh"; }

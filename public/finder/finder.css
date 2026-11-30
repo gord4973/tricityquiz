@@ -158,3 +158,19 @@ a.pick.pick-link{display:flex;align-items:center;justify-content:center;text-ali
 .model-pick .mp-sub{margin-bottom:10px}
 .not-sure{text-align:center;font-weight:700;margin:20px 0 16px;line-height:1.5}
 .not-sure a{color:var(--red)}
+
+/* Display-only model lineup on the finder intro */
+.lineup{margin-top:26px}
+.lineup-title{font-size:1.25rem;margin:0 0 12px;line-height:1.2}
+.lineup-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.lineup-card{background:var(--card);border-radius:14px;box-shadow:var(--shadow);border:2px solid var(--line);padding:10px;display:flex;flex-direction:column;cursor:default;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+.lineup-card img{width:100%;max-height:96px;object-fit:contain;display:block;background:#fafafa;border-radius:10px;margin-bottom:8px;pointer-events:none;-webkit-touch-callout:none}
+.lineup-card .mp-name{font-size:.95rem}
+.lineup-disc{font-size:.72rem;margin-top:12px}
+@media(min-width:700px){.lineup-grid{grid-template-columns:repeat(3,1fr)}}
+@media(min-width:1000px){
+  main.intro-layout{width:min(1240px,100%);display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:40px;align-items:start}
+  main.intro-layout .lineup{order:-1;margin-top:0}
+  main.intro-layout #intro{position:sticky;top:90px}
+  main.intro-layout .lineup-grid{grid-template-columns:repeat(3,1fr)}
+}
